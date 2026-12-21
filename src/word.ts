@@ -19,7 +19,11 @@ interface Base {
   glob: boolean
   start: number
   end: number
+  /** Some of the text came from a variable, so the word cannot be edited in place. */
+  substituted?: true
 }
+/** What the command text fixes of a variable read at a byte offset. */
+export type Lookup = (name: string, offset: number) => Segment[] | undefined
 export interface Literal extends Base {
   kind: 'literal'
   text: string
@@ -56,13 +60,13 @@ function holeOf(p: Exclude<WordPart, Lit | DblQuoted>): Hole {
   }
 }
 
-function segmentsOf(parts: WordPart[], inDouble: boolean): Segment[] {
+function segmentsOf(parts: WordPart[], inDouble: boolean, known: Lookup): Segment[] {
   const out: Segment[] = []
   for (const p of parts) {
     if (p.Type === 'Lit') out.push((inDouble ? unescapeDouble : unescapeBare)(p.Value ?? ''))
     else if (p.Type === 'SglQuoted' && !p.Dollar) out.push(p.Value ?? '')
-    else if (p.Type === 'DblQuoted') out.push(...segmentsOf(p.Parts ?? [], true))
-    else out.push(holeOf(p))
+    else if (p.Type === 'DblQuoted') out.push(...segmentsOf(p.Parts ?? [], true, known))
+    else out.push(...((p.Type === 'ParamExp' ? known(p.Param?.Value ?? '', p.Pos.Offset) : undefined) ?? [holeOf(p)]))
   }
   return out
 }
@@ -125,17 +129,37 @@ function tildeHole(parts: WordPart[], segments: Segment[]): Segment[] {
   return [hole, ...(rest ? [rest] : []), ...segments.slice(1)]
 }
 
-export function wordValue(word: Word): WordValue {
+export const wordValue = (word: Word): WordValue => substitutedValue(word, () => undefined)
+
+/** wordValue with the variables `lookup` knows filled in. */
+// Adjacent text is one segment, so a file name split across a variable and the word is read whole.
+const merged = (segments: Segment[]): Segment[] =>
+  segments.reduce<Segment[]>((out, s) => {
+    const prev = out.at(-1)
+    if (typeof s === 'string' && typeof prev === 'string') out[out.length - 1] = prev + s
+    else out.push(s)
+    return out
+  }, [])
+
+export function substitutedValue(word: Word, lookup: Lookup): WordValue {
   const parts = word.Parts ?? []
-  const segments = tildeHole(parts, segmentsOf(parts, false))
+  let substituted = false
+  const known: Lookup = (name, offset) => {
+    const value = lookup(name, offset)
+    substituted ||= value !== undefined
+    return value
+  }
+  const found = segmentsOf(parts, false, known)
+  const segments = tildeHole(parts, substituted ? merged(found) : found)
   const base: Base = {
     word,
     quoting: quotingOf(parts),
-    startsUnquoted: parts[0]?.Type === 'Lit',
+    startsUnquoted: parts[0]?.Type === 'Lit' || (substituted && parts[0]?.Type === 'ParamExp'),
     glob: hasGlob(parts),
     start: word.Pos.Offset,
     end: word.End.Offset,
   }
+  if (substituted) base.substituted = true
   if (segments.every((s) => typeof s === 'string')) return { ...base, kind: 'literal', text: segments.join('') }
   const hint = segments.map((s) => (typeof s === 'string' ? s : s.dynamic)).join('')
   return { ...base, kind: 'dynamic', segments, hint }

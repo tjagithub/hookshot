@@ -1,7 +1,8 @@
-import type { BinaryCmd, CallExpr, CaseClause, Command, IfClause, Redirect, Stmt } from './ast.ts'
+import type { Assign, BinaryCmd, CallExpr, CaseClause, Command, IfClause, Redirect, Stmt, Word } from './ast.ts'
 import { isNode, unhandled } from './ast.ts'
+import { type Constants, constantsOf, mayBeFunction, maySet } from './constants.ts'
 import { type Parsed, parse as defaultParse } from './parse.ts'
-import { type WordValue, display, expandArgv, wordValue } from './word.ts'
+import { type WordValue, display, expandArgv, substitutedValue } from './word.ts'
 import { commandName, findExecs, opaqueShells, parsedShells, shellScriptWord, shellStdin, stdinFiles, unwrap } from './wrappers.ts'
 
 /** Where a script's text lives in the original command, which decides if it can be edited in place. */
@@ -74,6 +75,10 @@ export interface ExtractOptions {
   /** Most scripts to parse: the command plus nested `bash -c` / `eval` strings. Default 16. */
   maxScripts?: number
   parse?: (text: string) => Promise<Parsed | null>
+  /** Put literal variable values into the words that read them. Default true. */
+  substitute?: boolean
+  /** Functions and aliases of the shell; asked only when a variable was substituted. */
+  shellNames?: () => ReadonlySet<string> | undefined
 }
 
 const writeOps = new Set(['>', '>>', '>|', '&>', '&>>', '<>'])
@@ -127,11 +132,11 @@ function stdinOf(redirects: readonly RedirectInfo[]): Stdin | undefined {
   return out
 }
 
-function redirectInfo(r: Redirect, at: Ctx): RedirectInfo {
-  const target = r.Word ? wordValue(r.Word) : undefined
+function redirectInfo(r: Redirect, at: Ctx, value: (w: Word) => WordValue): RedirectInfo {
+  const target = r.Word ? value(r.Word) : undefined
   const info: RedirectInfo = { op: r.Op, kind: classifyRedirect(r.Op, target), script: at.script, origin: at.origin }
   if (target) info.target = target
-  if (r.Hdoc) info.body = wordValue(r.Hdoc)
+  if (r.Hdoc) info.body = value(r.Hdoc)
   if (r.N?.Value) info.fd = r.N.Value
   return info
 }
@@ -159,6 +164,31 @@ export async function extract(command: string, opts: ExtractOptions = {}): Promi
   const parseFn = opts.parse ?? defaultParse
   const out: Extraction = { command, calls: [], invocations: [], pipelines: [], redirects: [], unknowns: [], scripts: 0 }
   let pipelineIds = 0
+  let constants: Constants = new Map()
+  let declares = false
+  let lastUse = -1
+
+  // Only the command's own script sees its variables: a nested shell does not.
+  const valueIn = (ctx: Ctx) => (w: Word) =>
+    substitutedValue(w, (name, offset) => {
+      const c = ctx.script === 0 ? constants.get(name) : undefined
+      if (!c || offset < c.after) return undefined
+      lastUse = Math.max(lastUse, offset)
+      return c.value
+    })
+
+  // Whether a command that runs between an assignment and a use could be a function that changes the variable.
+  function functionBetween(): boolean {
+    const first = Math.min(...[...constants.values()].map((c) => c.after))
+    const loops = /\b(for|while|until|repeat)\b/.test(command)
+    // A command runs after its own words are read, so outside a loop it must end before the last use.
+    const between = (c: Call) => c.script > 0 || (c.words[0]!.start >= first && (loops || c.words.at(-1)!.end <= lastUse))
+    const run = [...out.calls.map((c) => [c, c.words[0]!] as const), ...out.invocations.map((i) => [i.call, i.argv[0]!] as const)]
+    const words = run.filter(([c]) => between(c)).map(([, w]) => display(w))
+    if (!words.length) return false
+    const names = opts.shellNames?.()
+    return words.some((w) => mayBeFunction(w, names))
+  }
 
   const unknown = (why: UnknownWhy, detail: string) => out.unknowns.push({ why, detail })
 
@@ -249,7 +279,7 @@ export async function extract(command: string, opts: ExtractOptions = {}): Promi
   async function walkCall(cmd: CallExpr, stmt: StmtInfo, alone: boolean, ctx: Ctx) {
     await scan(cmd.Assigns, ctx)
     await scan(cmd.Args, ctx)
-    const words = (cmd.Args ?? []).map(wordValue)
+    const words = (cmd.Args ?? []).map(valueIn(ctx))
     if (!words.length) return
     const call: Call = { ...stmt, id: out.calls.length, words, assigns: cmd.Assigns?.length ?? 0, standalone: alone }
     out.calls.push(call)
@@ -269,7 +299,7 @@ export async function extract(command: string, opts: ExtractOptions = {}): Promi
   async function walkStmt(s: Stmt, at: Ctx, standalone: boolean): Promise<void> {
     const background = Boolean(s.Background || s.Disown || s.Coprocess)
     const negated = Boolean(s.Negated)
-    const redirects = (s.Redirs ?? []).map((r) => redirectInfo(r, at))
+    const redirects = (s.Redirs ?? []).map((r) => redirectInfo(r, at, valueIn(at)))
     const own = stdinOf(redirects)
     const ctx: Ctx = own ? { ...at, stdin: own } : at
     out.redirects.push(...redirects)
@@ -313,6 +343,9 @@ export async function extract(command: string, opts: ExtractOptions = {}): Promi
       case 'CoprocClause':
         return cmd.Stmt ? walkStmt(cmd.Stmt, ctx, false) : undefined
       case 'DeclClause':
+        // `export "$x"` may assign any name.
+        declares ||= ((cmd as { Args?: Assign[] }).Args ?? []).some((a) => !a.Name)
+        return scan(cmd, ctx)
       case 'ArithmCmd':
       case 'LetClause':
       case 'TestClause':
@@ -348,6 +381,10 @@ export async function extract(command: string, opts: ExtractOptions = {}): Promi
     unknown('unparsed', truncate(command))
     return out
   }
-  await walkStmts(parsed.file.Stmts ?? [], { script: 0, origin: { kind: 'top' }, base: 0, inSubst: false, stages: [], via: [] }, true)
-  return out
+  const stmts = parsed.file.Stmts ?? []
+  if (opts.substitute !== false) constants = constantsOf(command, stmts)
+  await walkStmts(stmts, { script: 0, origin: { kind: 'top' }, base: 0, inSubst: false, stages: [], via: [] }, true)
+  const lit = (w: WordValue) => (w.kind === 'literal' ? w.text : undefined)
+  const unsure = declares || out.invocations.some((i) => maySet(i.name, i.argv.slice(1).map(lit)))
+  return lastUse >= 0 && (unsure || functionBetween()) ? extract(command, { ...opts, substitute: false }) : out
 }

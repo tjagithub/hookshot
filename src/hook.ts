@@ -1,5 +1,6 @@
 import { type Context, context } from './context.ts'
 import { type ExtractOptions, type Extraction, extract } from './extract.ts'
+import { shellNames } from './shell-names.ts'
 import type { FileTarget } from './paths.ts'
 import { type Rule, type Subject, Terminal } from './rules/rule.ts'
 import { type Store, fileStore } from './state.ts'
@@ -65,7 +66,7 @@ export function hooks(rules: readonly Rule[], options: HookOptions = {}): Hook {
     rules,
     options,
     async evaluate(command, over) {
-      const extraction = await extract(command, options)
+      const extraction = await extract(command, { shellNames: () => shellNames(context(over).home), ...options })
       const fromExtraction = extraction.unknowns.map((u) => unknown(u))
       const verdict = combine(...fromExtraction, ...run({ kind: 'bash', x: extraction }, prepare(over)))
       return { outcome: resolve(verdict, command, policy), verdict, extraction }

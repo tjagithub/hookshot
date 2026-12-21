@@ -18,6 +18,9 @@ The rule is the same everywhere: a value known only at run time is *dynamic*. A 
 | Quoted tilde | `\~/x`, `"~"/x` | literal: a directory named `~` |
 | Parameters | `$X`, `"${X}"` | dynamic; a leading `$HOME` in a path is expanded |
 | Parameters in a path | `> $E/fix.txt`, `> $E/.env`, `> $f.sets` | the literal file name decides when it can: a `.env` rule passes `fix.txt` and asks on the others |
+| Literal variables | `x=rm; $x -rf ~` | `x` reads as `rm` when a top-level statement sets it once to a plain literal and nothing else can set it |
+| Variables with a known file name | `x=$d/tool; $x` | judged like `$d/tool` |
+| Functions between | `x=ls; myfn; $x` | not substituted when `myfn` is in a shell snapshot; with no readable snapshot, any bare command does this |
 | Command and arithmetic substitution | `$(…)`, `` `…` ``, `$((…))` | dynamic; the command inside is checked too |
 | Process substitution | `>(cat > .env)`, zsh `=(…)` | the command inside is checked; as a path it is dynamic |
 | zsh `=cmd` | `=rm -rf ~` | the command is `rm`; as a path (`> =ls`) it is dynamic |

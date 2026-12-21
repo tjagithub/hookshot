@@ -44,11 +44,11 @@ export function combine(...vs: Verdict[]): Verdict {
 
 /**
  * An edit of [start, end) in one call's script, or null when that text cannot be edited in place. A brace word
- * ({a,b}) is several argv words with one span, so an edit touching it is null too.
+ * ({a,b}) is several argv words with one span, and a substituted `$x` is not its value: an edit touching either is null.
  */
 export function edit(call: Call, start: number, end: number, text: string): Edit | null {
   if (call.base === null) return null
-  if (call.words.some((w) => w.start < Math.max(end, start + 1) && start < w.end && braceExpansion(w) !== undefined)) return null
+  if (call.words.some((w) => w.start < Math.max(end, start + 1) && start < w.end && (w.substituted || braceExpansion(w) !== undefined))) return null
   if (call.origin.kind === 'single-quoted' && text.includes("'")) return null
   return { start: call.base + start, end: call.base + end, text }
 }
