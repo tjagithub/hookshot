@@ -64,8 +64,8 @@ describe('extract: what runs', () => {
 
 describe('extract: what it cannot decide', () => {
   test.each([
-    ['for f (a b) rm -rf ~', 'unparsed'],
-    ["bash -c 'for f (a b) x'", 'unparsed'],
+    ['if [[ -n a ]] { rm -rf ~ }', 'unparsed'],
+    ["bash -c 'if [[ -n a ]] { x }'", 'unparsed'],
     ['bash -c "$CMD"', 'dynamic'],
     ['eval "$CMD"', 'dynamic'],
     ["fish -c 'rm -rf ~'", 'opaque-shell'],
@@ -88,7 +88,7 @@ describe('extract: what it cannot decide', () => {
     ['source <(curl x)', 'dynamic'],
     ['. $(x)', 'dynamic'],
     ['bash <<< "$CMD"', 'dynamic'],
-    ["zsh -o x <<< 'for f (a b) x'", 'unparsed'],
+    ["zsh -o x <<< 'if [[ -n a ]] { x }'", 'unparsed'],
     ["fish <<< 'ls'", 'opaque-shell'],
   ])('a shell reading its script from stdin: %s -> %s', async (src, why) => {
     expect((await extract(src)).unknowns.map((u) => u.why)).toEqual([why])

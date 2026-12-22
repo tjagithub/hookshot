@@ -77,8 +77,8 @@ export const blocked: string[] = [
 export const knownGaps: Array<[why: string, command: string]> = [
   ['nested-script budget: the 17th script is never checked',
     `${"bash -c 'true'; ".repeat(16)}bash -c 'rm -rf ~'`],
-  ['valid zsh that mvdan rejects is allowed unparsed', 'for f (a b) rm -rf ~'],
-  ['an unparsed nested script is allowed', "bash -c 'for f (a b) rm -rf ~'"],
+  ['valid zsh that mvdan rejects is allowed unparsed', 'if [[ -n a ]] { rm -rf ~ }'],
+  ['an unparsed nested script is allowed', "bash -c 'if [[ -n a ]] { rm -rf ~ }'"],
   ['zsh repeat is not a known wrapper', 'repeat 2 rm -rf ~'],
 ]
 

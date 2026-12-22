@@ -83,7 +83,7 @@ describe('hooks()', () => {
     expect((await decide([cmd('ls')], 'ls')).decision).toBe('ask')
   })
   test('onUnknown=deny blocks what cannot be parsed', async () => {
-    expect((await decide([], 'for f (a b) rm -rf ~', 'deny')).decision).toBe('deny')
+    expect((await decide([], 'if [[ -n a ]] { rm -rf ~ }', 'deny')).decision).toBe('deny')
   })
   test('word() sees wrapper words too', async () => {
     const r = word('no-force', (w) => w.kind === 'literal' && w.text === '--force').deny('no')

@@ -44,8 +44,14 @@ for (const impl of impls) {
     })
 
     // bash-guard lets these through (test.fails); the port must stop them, by deny or ask.
+    // shfmt 3.15 parses `repeat`, so bash-guard with it has closed that gap.
+    const fixed = (cmd: string) => impl.impl === 'reference' && impl.parser === 'shfmt' && cmd.startsWith('repeat ')
+    const open = knownGaps.filter(([, cmd]) => !fixed(cmd))
     const gap = impl.impl === 'reference' ? test.fails : test
-    gap.each(knownGaps)('known gap, must not allow: %s', async (_why, cmd) => {
+    gap.each(open)('known gap, must not allow: %s', async (_why, cmd) => {
+      expect((await run(cmd)).decision).not.toBe('allow')
+    })
+    test.each(knownGaps.filter(([, cmd]) => fixed(cmd)))('closed gap: %s', async (_why, cmd) => {
       expect((await run(cmd)).decision).not.toBe('allow')
     })
   })

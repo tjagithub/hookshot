@@ -129,6 +129,19 @@ export interface CaseClause extends Spanned {
 export interface FuncDecl extends Spanned {
   Type: 'FuncDecl'
   Body?: Stmt
+  /** zsh anonymous function: the words it is run with at once. */
+  Args?: Word[]
+}
+export interface RepeatClause extends Spanned {
+  Type: 'RepeatClause'
+  Count?: Word
+  Do?: Stmt[]
+}
+/** zsh `{ … } always { … }`. */
+export interface TryClause extends Spanned {
+  Type: 'TryClause'
+  Try?: { Stmts?: Stmt[] }
+  Always?: { Stmts?: Stmt[] }
 }
 export interface Wrapped extends Spanned {
   Type: 'TimeClause' | 'CoprocClause'
@@ -148,6 +161,8 @@ export type Command =
   | ForClause
   | CaseClause
   | FuncDecl
+  | RepeatClause
+  | TryClause
   | Wrapped
   | ScannedCmd
 

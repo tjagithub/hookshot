@@ -180,7 +180,7 @@ export async function extract(command: string, opts: ExtractOptions = {}): Promi
   // Whether a command that runs between an assignment and a use could be a function that changes the variable.
   function functionBetween(): boolean {
     const first = Math.min(...[...constants.values()].map((c) => c.after))
-    const loops = /\b(for|while|until|repeat)\b/.test(command)
+    const loops = /\b(for|foreach|while|until|repeat)\b/.test(command)
     // A command runs after its own words are read, so outside a loop it must end before the last use.
     const between = (c: Call) => c.script > 0 || (c.words[0]!.start >= first && (loops || c.words.at(-1)!.end <= lastUse))
     const run = [...out.calls.map((c) => [c, c.words[0]!] as const), ...out.invocations.map((i) => [i.call, i.argv[0]!] as const)]
@@ -327,6 +327,8 @@ export async function extract(command: string, opts: ExtractOptions = {}): Promi
         return walkBinary(s, cmd, alone, ctx)
       case 'Subshell':
       case 'Block':
+        // zsh reads `{a,b}` here as a block, bash as a brace list: ask, and still check the block.
+        if (cmd.Type === 'Block' && cmd.Stmts?.[0]?.Pos.Offset === cmd.Pos.Offset + 1) unknown('unsupported-syntax', '{ joined to a command word')
         return walkStmts(cmd.Stmts ?? [], ctx, false)
       case 'WhileClause':
         return walkStmts([...(cmd.Cond ?? []), ...(cmd.Do ?? [])], ctx, false)
@@ -335,9 +337,15 @@ export async function extract(command: string, opts: ExtractOptions = {}): Promi
       case 'ForClause':
         await scan(cmd.Loop, ctx)
         return walkStmts(cmd.Do ?? [], ctx, false)
+      case 'RepeatClause':
+        await scan(cmd.Count, ctx)
+        return walkStmts(cmd.Do ?? [], ctx, false)
+      case 'TryClause':
+        return walkStmts([...(cmd.Try?.Stmts ?? []), ...(cmd.Always?.Stmts ?? [])], ctx, false)
       case 'CaseClause':
         return walkCase(cmd, ctx)
       case 'FuncDecl':
+        await scan(cmd.Args, ctx)
         return cmd.Body ? walkStmt(cmd.Body, ctx, false) : undefined
       case 'TimeClause':
       case 'CoprocClause':

@@ -26,7 +26,8 @@ const table = {
   'brace expansion': [
     ['rm -rf {~,x}', 'deny'],
     ['rm -rf /{,}', 'deny'],
-    ['{rm,-rf,~}', 'deny'],
+    ['{rm,-rf,~}', 'ask'],
+    ['{rm -rf ~}', 'deny'],
     ['echo K=1 | tee {.env,x}', 'deny'],
     ['echo K=1 > .e{n,}v', 'deny'],
     ['rm -rf f{1..3}', 'ask'],
@@ -61,6 +62,16 @@ const table = {
     ['echo K=1 > $D/..', 'ask'],
     ['echo K=1 > $f.sets', 'ask'],
     ['echo K=1 > $D/*.txt', 'ask'],
+  ],
+  'zsh blocks and loops': [
+    ['for f (a b) rm -rf ~', 'deny'],
+    ['foreach f (a b) rm -rf ~; end', 'deny'],
+    ['repeat 2 rm -rf ~', 'deny'],
+    ['repeat $(rm -rf ~) ls', 'deny'],
+    ['{ ls } always { rm -rf ~ }', 'deny'],
+    ['() { ls } $(rm -rf ~)', 'deny'],
+    ['() { rm -rf ~ }', 'deny'],
+    ['x=ls; foreach f (a b) $x; git status; end', 'ask'],
   ],
   'literal variables': [
     ['x=rm; $x -rf ~', 'deny'],

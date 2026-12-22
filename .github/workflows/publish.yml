@@ -48,7 +48,7 @@ jobs:
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
       - run: pnpm install --frozen-lockfile
       # The backend tests compare every tree with shfmt from the same mvdan/sh version.
-      - run: go install mvdan.cc/sh/v3/cmd/shfmt@v3.14.1 && echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - run: go install mvdan.cc/sh/v3/cmd/shfmt@v3.15.0 && echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - run: native/build.sh
       - name: wasm in git matches this build
         run: git diff --exit-code --stat -- native/build/hsparse.wasm native/build/wasm_exec.js || echo "::warning::native/build/hsparse.wasm differs from a fresh build; rebuild and commit it"

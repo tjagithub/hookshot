@@ -10,7 +10,9 @@ The rule is the same everywhere: a value known only at run time is *dynamic*. A 
 | --- | --- | --- |
 | Quotes, backslashes, line continuations | `\rm`, `r''m`, `"r"m`, `r\⏎m` | removed: all are `rm` |
 | ANSI-C quotes | `$'\x72m'`, `rm -rf $'~'` | dynamic |
-| Brace lists | `rm -rf {~,x}`, `{rm,-rf,~}`, `tee {.env,x}` | expanded: one argv word or target per alternative |
+| Brace lists | `rm -rf {~,x}`, `tee {.env,x}` | expanded: one argv word or target per alternative |
+| `{` joined to a command | `{rm,-rf,~}`, `{rm -rf ~}` | ask: zsh reads a block and bash a brace list; the block is checked too |
+| zsh blocks and loops | `for f (a b) …`, `foreach`, `repeat`, `always`, `() { … }` | the commands inside are checked |
 | Brace sequences | `f{1..3}` | dynamic |
 | Quoted braces | `"{~,x}"` | literal |
 | `~`, `~/x` | `rm -rf ~` | the word stays `~`; as a path it is `$HOME` |

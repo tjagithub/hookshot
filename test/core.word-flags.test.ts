@@ -97,7 +97,7 @@ describe('unwrap', () => {
     ['xargs -0 -I {} rm {}', 'run', 'rm {} <xargs input>', ['xargs']],
     ['sudo xargs -n1 rm -rf', 'run', 'rm -rf <xargs input>', ['sudo', 'xargs']],
     ['=rm -rf x', 'run', '=rm -rf x', []],
-    ['repeat 3 rm -rf x', 'run', 'rm -rf x', ['repeat']],
+    ['sudo repeat 3 rm -rf x', 'run', 'rm -rf x', ['sudo', 'repeat']],
     ['command grep a', 'run', 'grep a', ['command']],
     ['command -v grep', 'none', '', ['command']],
     ['sudo -l', 'none', '', ['sudo']],
