@@ -23,7 +23,8 @@ function grepRewrite({ inv }: CmdMatch): Verdict {
   const t = grepToRg(inv.argv)
   if (!t.ok) return deny(label, "grep is not allowed here; use rg (e.g. rg PATTERN [path], rg --files -g '<glob>').")
   const { argv, call } = inv
-  const more = t.rest < argv.length
+  // The word that stands for xargs input has no text, so no space goes before it.
+  const more = t.rest < argv.length && argv[t.rest]!.end > argv[t.rest]!.start
   const end = more ? argv[t.rest]!.start : argv.at(-1)!.end
   const e = edit(call, argv[0]!.start, end, `${['rg', ...t.rgFlags].join(' ')}${more ? ' ' : ''}`)
   if (e) return rewrite([{ ...e, rule: 'grep -> rg' }], [{ rule: 'grep -> rg', message: rgNote }])

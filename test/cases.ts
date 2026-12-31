@@ -16,6 +16,8 @@ export const rewrites: Array<[string, string]> = [
   ['fgrep -s a.b f', 'rg -F --no-messages a.b f'],
   ["grep 'a|b' f | wc -l", "rg 'a|b' f | wc -l"],
   ['xargs -0 grep a', 'xargs -0 rg a'],
+  ['xargs grep', 'xargs rg'],
+  ['ls | xargs grep -v | wc -l', 'ls | xargs rg -v | wc -l'],
   ['timeout 5 grep a f', 'timeout 5 rg a f'],
   ['nice -n 5 grep a f', 'nice -n 5 rg a f'],
   ['env -i FOO=1 grep a f', 'env -i FOO=1 rg a f'],

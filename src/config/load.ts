@@ -233,7 +233,8 @@ function rewriteRule(r: RewriteItem): Rule {
     const m = mapFlags(inv.argv, table)
     if (!m.ok) return refuse(m.why)
     const { argv, call } = inv
-    const more = m.rest < argv.length
+    // The word that stands for xargs input has no text, so no space goes before it.
+    const more = m.rest < argv.length && argv[m.rest]!.end > argv[m.rest]!.start
     const end = more ? argv[m.rest]!.start : argv.at(-1)!.end
     const e = edit(call, argv[0]!.start, end, `${[r.to, ...m.out].join(' ')}${more ? ' ' : ''}`)
     if (!e) return refuse(call.origin.kind === 'opaque' ? "inside a double-quoted or eval'd command" : 'cannot be rewritten in place (quoting changes or {a,b} braces)')
