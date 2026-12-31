@@ -36,7 +36,8 @@
     "prepack": "pnpm build",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p playground",
+    "playground": "bun scripts/playground.ts",
     "release": "scripts/release.sh",
     "bench": "node bench/parse.bench.ts",
     "schema": "node scripts/schema.ts"
