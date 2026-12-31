@@ -4,6 +4,8 @@ Declarative [Claude Code](https://docs.claude.com/en/docs/claude-code) hooks. Yo
 
 The design rule is **never fail open**. When hookshot cannot decide (a dynamic word, a syntax it does not parse, missing state), the result is an explicit `Unknown`, which becomes an *ask* by default. It is never a quiet allow.
 
+Try it in the browser: the [playground](https://tjagithub.github.io/hookshot/) builds rules, tests commands against them with the real engine, and gives you the `hookshot.toml`.
+
 ```ts
 // hookshot.ts
 import { cmd, deny, edit, hooks, path, pipe, rewrite } from '@tjakit/hookshot'
