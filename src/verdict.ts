@@ -79,15 +79,23 @@ export function orderEdits(edits: Edit[]): { ok: Edit[] } | { conflict: [Edit, E
 }
 
 export function applyEdits(command: string, edits: Edit[]): string {
-  const bytes = Buffer.from(command)
-  let out = Buffer.alloc(0)
+  const utf8 = new TextEncoder()
+  const bytes = utf8.encode(command)
+  const parts: Uint8Array[] = []
   let at = 0
   for (const e of edits) {
     if (e.start < at || e.end < e.start || e.end > bytes.length) throw new RangeError(`edit ${e.start}-${e.end} out of range`)
-    out = Buffer.concat([out, bytes.subarray(at, e.start), Buffer.from(e.text)])
+    parts.push(bytes.subarray(at, e.start), utf8.encode(e.text))
     at = e.end
   }
-  return Buffer.concat([out, bytes.subarray(at)]).toString()
+  parts.push(bytes.subarray(at))
+  const out = new Uint8Array(parts.reduce((n, x) => n + x.length, 0))
+  let o = 0
+  for (const x of parts) {
+    out.set(x, o)
+    o += x.length
+  }
+  return new TextDecoder('utf-8', { ignoreBOM: true }).decode(out)
 }
 
 export const unknownMessage = (u: RuleUnknown) =>

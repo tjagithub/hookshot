@@ -95,4 +95,9 @@ describe('applyEdits', () => {
       expect(out.subarray(o)).toEqual(src.subarray(at))
     },
   )
+
+  test('a leading byte order mark survives an edit', () => {
+    const bom = String.fromCodePoint(0xfeff)
+    expect(applyEdits(bom + 'grep x', [{ start: 3, end: 7, text: 'rg' }])).toBe(bom + 'rg x')
+  })
 })
