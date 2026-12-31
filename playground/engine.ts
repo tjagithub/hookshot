@@ -5,10 +5,16 @@ import { type Hook, hooks } from '../src/hook.ts'
 import { type FileOp, resolvePath } from '../src/paths.ts'
 import { type Store, history } from '../src/state.ts'
 import type { Outcome } from '../src/verdict.ts'
+import { type Reading, explain } from './explain.ts'
 
 export interface Check {
   kind: 'command' | FileOp
   text: string
+}
+export interface Result {
+  outcome: Outcome
+  /** Commands only. */
+  reading?: Reading
 }
 
 // A made-up place, all fields set so nothing is read from the environment.
@@ -22,8 +28,12 @@ export function hookFrom(toml: string): Hook {
   return hooks(rules, { ...options, store: firstCall, shellNames: () => undefined })
 }
 
-export async function check(hook: Hook, c: Check): Promise<Outcome> {
-  if (c.kind === 'command') return (await hook.evaluate(c.text, place)).outcome
+export async function check(hook: Hook, c: Check): Promise<Result> {
+  if (c.kind === 'command') {
+    const { outcome, extraction } = await hook.evaluate(c.text, place)
+    return { outcome, reading: explain(extraction) }
+  }
   const tool = c.kind === 'write' ? 'Write' : 'Read'
-  return (await hook.evaluateFile({ op: c.kind, path: resolvePath(c.text, place), source: 'tool', tool }, place)).outcome
+  const { outcome } = await hook.evaluateFile({ op: c.kind, path: resolvePath(c.text, place), source: 'tool', tool }, place)
+  return { outcome }
 }

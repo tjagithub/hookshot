@@ -7,7 +7,7 @@
 <style>
 * { box-sizing: border-box }
 body { margin: 0; font: 14px/1.4 system-ui; color: #1c2430; background: #f5f7fa }
-header { padding: 12px 20px; background: #fff; border-bottom: 1px solid #d5dbe3 }
+header { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; align-items: center; padding: 12px 20px; background: #fff; border-bottom: 1px solid #d5dbe3 }
 h1 { margin: 0; font-size: 16px } h2 { margin: 0 0 10px; font-size: 14px } header p { margin: 2px 0 0; color: #5b6675 }
 main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; padding: 20px; max-width: 1500px }
 @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr) } }
@@ -19,24 +19,40 @@ input, select, button { font: inherit; color: inherit; padding: 4px 8px; border:
 input, pre { font: 13px/1.5 ui-monospace, monospace }
 select { font-weight: 600 } button { background: #fff; cursor: pointer } .add { font-weight: 400; border-style: dashed; background: #fff }
 :focus-visible { outline: 2px solid #2563c9 }
-.x { margin-left: auto; border: 0; color: #5b6675; font-size: 17px; padding: 0 7px }
+.row:has(.x) { position: relative; padding-right: 36px }
+.x { position: absolute; top: 6px; right: 0; border: 0; color: #5b6675; font-size: 17px; padding: 0 7px }
 .badge { width: 52px; text-align: center; font-weight: 700; border-radius: 6px; padding: 2px 0; background: #e6eaf0 }
 .allow { background: #d9f0df; color: #14572a } .ask { background: #ffe9c2; color: #6b4000 } .deny, .error { background: #fbd9dc; color: #8a1220 }
 .why { padding-left: 60px; color: #48525f; overflow-wrap: anywhere }
-#problems, #status { color: #a33a00 } #problems:empty, #status:empty { display: none }
+details { padding: 4px 0 4px 60px } summary { cursor: pointer; color: #48525f } details ul { list-style: none; margin: 6px 0; padding: 0 }
+details li { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 2px 0 } .via { color: #5b6675 }
+code { font: 12px/1.5 ui-monospace, monospace; padding: 0 5px; border: 1px solid #d5dbe3; border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere }
+code.runtime { background: #ffe9c2; border-color: #d99a2b } code.variable { background: #dfe9fb; border-color: #7fa3dd }
+.key { display: flex; gap: 6px; align-items: center; margin: 4px 0; color: #48525f; font-size: 12px }
+.tools { display: flex; gap: 8px }
+#problems, #status, #notice { color: #a33a00 } #notice { margin: 12px 20px 0 } #problems:empty, #status:empty, #notice:empty { display: none }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+#drawer { position: fixed; inset: 0 0 0 auto; width: 460px; padding: 16px 20px; overflow: auto; background: #f5f7fa; border-left: 1px solid #b8c1cd; box-shadow: 0 0 24px #1c243022 }
+#drawer[hidden] { display: none }
+@media (min-width: 1200px) { .with-drawer header, .with-drawer main { margin-right: 460px } }
+@media (max-width: 700px) { #drawer { inset: auto 0 0 0; width: auto; max-height: 60vh; border: 0; border-top: 1px solid #b8c1cd } .with-drawer { padding-bottom: 60vh } }
 pre { margin: 0; padding: 12px; background: #fff; border: 1px solid #d5dbe3; border-radius: 8px; overflow: auto }
 .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px } .head h2 { margin: 0 }
 </style>
 </head>
 <body>
-<header><h1>hookshot playground</h1><p>Runs the real hookshot engine on this page. Nothing you type is sent anywhere.</p></header>
+<header>
+<div><h1>hookshot playground</h1><p>Runs the real hookshot engine on this page. Nothing you type is sent anywhere.</p></div>
+<div class="tools"><button id="share">Copy link</button><button id="show-toml" aria-expanded="false" aria-controls="drawer">hookshot.toml</button></div>
+</header>
+<p id="notice" role="status"></p>
 <main>
-<div><section><h2>Rules</h2><div id="cards"></div><p id="problems" role="status"></p></section></div>
+<div><section aria-labelledby="rules-h"><h2 id="rules-h">Rules</h2><div id="cards"></div><p id="problems" role="status"></p></section></div>
 <div>
-<section><h2>Try it</h2><p id="status" role="status">Loading the parser…</p><div id="tester"></div></section>
-<section><div class="head"><h2>hookshot.toml</h2><button id="copy">Copy</button></div><pre id="toml"></pre></section>
+<section aria-labelledby="try-h"><h2 id="try-h">Try it</h2><p id="status" role="status">Loading the parser…</p><div id="tester"></div></section>
 </div>
 </main>
+<aside id="drawer" aria-label="hookshot.toml" hidden><div class="head"><h2>hookshot.toml</h2><button id="copy">Copy</button></div><pre id="toml" tabindex="0" aria-label="hookshot.toml text"></pre></aside>
 <script type="module" src="main.js"></script>
 </body>
 </html>

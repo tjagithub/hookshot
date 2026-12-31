@@ -1,7 +1,7 @@
 import { choice, el, field, removeButton, row } from './dom.ts'
-import { type Condition, type Rule, blank, conditions } from './rules.ts'
+import { type Condition, type Rule, blank, conditions, conditionsFor, entries } from './rules.ts'
 
-const hints: Record<Condition, string> = { flag: '--force', noflag: '--dry-run', via: 'sudo' }
+const hints: Record<Condition, string> = { arg: 'main', flag: '--force', noflag: '--dry-run', via: 'sudo', except: '/**/*.example' }
 const list = ' (separate several with commas)'
 
 /** Draws the rules into stage; changed() runs after every edit. */
@@ -39,8 +39,8 @@ export function cards(stage: HTMLElement, rules: Rule[], changed: () => void): v
 
   // Each kind is offered once: a second flag joins the "any of" list instead of looking like an AND.
   function addCondition(r: Rule): HTMLElement[] {
-    const left = (Object.keys(conditions) as Condition[]).filter((k) => !(k in r.conds))
-    if (r.on !== 'command' || !left.length) return []
+    const left = conditionsFor[r.on].filter((k) => !(k in r.conds))
+    if (!left.length) return []
     const options = { '': '+ condition', ...Object.fromEntries(left.map((k) => [k, conditions[k]])) } as Record<Condition | '', string>
     const menu = choice<Condition | ''>('', 'Add condition', options, (k) => {
       if (!k) return
@@ -52,7 +52,10 @@ export function cards(stage: HTMLElement, rules: Rule[], changed: () => void): v
     return [row('more', menu)]
   }
 
-  const card = (r: Rule) => {
+  // {path} and {arg} in a message become what matched.
+  const messageLabel = (r: Rule) => (r.on === 'path' ? 'Message ({path} is the matched file)' : r.on === 'command' && 'arg' in r.conds ? 'Message ({arg} is the matched argument)' : 'Message')
+
+  const card = (r: Rule, i: number) => {
     const on = choice(r.on, 'Match', { command: 'a command', pipe: 'a pipe', path: 'a file' }, (v) => {
       r.on = v
       redraw()
@@ -61,15 +64,15 @@ export function cards(stage: HTMLElement, rules: Rule[], changed: () => void): v
       r.action = v
       changed()
     })
-    const remove = removeButton('Remove rule', () => {
+    const remove = removeButton(`Remove rule ${i + 1}`, () => {
       rules.splice(rules.indexOf(r), 1)
       redraw()
     })
-    return el('article', { className: 'card' },
+    return el('article', { className: 'card', ariaLabel: `Rule ${i + 1}` },
       row('', el('strong', { textContent: 'When' }), on, ...subject(r), remove),
-      ...(r.on === 'command' ? (Object.keys(r.conds) as Condition[]).map((k) => condition(r, k)) : []),
+      ...entries(r).map(([k]) => condition(r, k)),
       ...addCondition(r),
-      row('', el('strong', { textContent: 'Then' }), action, 'and say', text(r.msg, 'Message', 'why this rule exists', (v) => (r.msg = v))))
+      row('', el('strong', { textContent: 'Then' }), action, 'and say', text(r.msg, messageLabel(r), 'why this rule exists', (v) => (r.msg = v))))
   }
 
   const add = el('button', { textContent: '+ rule', onclick: () => {

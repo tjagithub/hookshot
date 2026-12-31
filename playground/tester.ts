@@ -3,7 +3,10 @@ import type { Outcome } from '../src/verdict.ts'
 import { visible } from '../src/visible.ts'
 import { choice, el, field, removeButton, row } from './dom.ts'
 import { type Check, check } from './engine.ts'
+import type { Reading } from './explain.ts'
+import { readingLines } from './reading.ts'
 
+let ids = 0
 const labels = { allow: 'allow', ask: 'ask', deny: 'deny' } as const
 
 function lines(o: Outcome): string[] {
@@ -18,22 +21,35 @@ export function tester(stage: HTMLElement, checks: Check[]): (hook: Hook | undef
   let hook: Hook | undefined
   const shows = new Map<Check, () => Promise<void>>()
 
+  const number = () => {
+    for (const [i, a] of [...stage.querySelectorAll('article')].entries()) a.ariaLabel = `Check ${i + 1}`
+  }
+
   function line(c: Check): HTMLElement {
-    const badge = el('span', { className: 'badge' })
-    const why = el('div', { className: 'why' })
+    const id = `check-${ids++}`
+    const badge = el('span', { className: 'badge', id: `${id}-decision` })
+    const why = el('div', { className: 'why', id: `${id}-why` })
+    // Speaks only for the check being edited; a rule edit changes them all at once.
+    const spoken = el('div', { className: 'sr', role: 'status' })
+    const how = el('div')
+    // Outside what set() replaces, so it stays open while you type.
+    const details = el('details', { hidden: true }, el('summary', { textContent: 'How hookshot reads it' }), how)
     let latest = 0
     const show = async () => {
       const mine = ++latest
-      const set = (state: string, text: string[]) => {
+      const set = (state: string, text: string[], reading?: Reading) => {
         if (mine !== latest) return
         badge.className = `badge ${state}`
         badge.textContent = state || '–'
         why.replaceChildren(...text.map((t) => el('div', { textContent: t })))
+        spoken.textContent = item.contains(document.activeElement) ? [state, ...text].join('. ') : ''
+        details.hidden = !reading
+        how.replaceChildren(...(reading ? readingLines(reading) : []))
       }
       if (!hook || !c.text.trim()) return set('', [])
       try {
-        const o = await check(hook, c)
-        set(labels[o.decision], lines(o))
+        const { outcome, reading } = await check(hook, c)
+        set(labels[outcome.decision], lines(outcome), reading)
       } catch (e) {
         set('error', [e instanceof Error ? e.message : String(e)])
       }
@@ -47,12 +63,14 @@ export function tester(stage: HTMLElement, checks: Check[]): (hook: Hook | undef
       c.text = v
       void show()
     })
+    input.setAttribute('aria-describedby', `${badge.id} ${why.id}`)
     const remove = removeButton('Remove check', () => {
       checks.splice(checks.indexOf(c), 1)
       shows.delete(c)
       item.remove()
+      number()
     })
-    const item = el('article', { className: 'check' }, row('', badge, kind, input, remove), why)
+    const item = el('article', { className: 'check' }, row('', badge, kind, input, remove), why, details, spoken)
     void show()
     return item
   }
@@ -62,9 +80,11 @@ export function tester(stage: HTMLElement, checks: Check[]): (hook: Hook | undef
     checks.push(c)
     const item = line(c)
     add.before(item)
+    number()
     item.querySelector('input')?.focus()
   } })
   stage.replaceChildren(...checks.map(line), add)
+  number()
   return (next) => {
     hook = next
     for (const show of shows.values()) void show()

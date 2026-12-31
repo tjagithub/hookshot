@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import vm from 'node:vm'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { type Check, check, hookFrom } from '../playground/engine.ts'
+import type { ReadWord } from '../playground/explain.ts'
 import { blank, starter, toToml } from '../playground/rules.ts'
 import { parseConfig } from '../src/config/load.ts'
 import { allowed, blocked, knownGaps, rewrites, untouched } from './cases.ts'
@@ -33,6 +34,53 @@ describe('rules to TOML', () => {
   })
 })
 
+describe('explain', () => {
+  // Words as text, with ? after a run-time word and = after one filled in from a variable.
+  const read = async (text: string) => {
+    const { steps, files } = (await check(hookFrom('version = 1'), { kind: 'command', text })).reading!
+    const show = (w: ReadWord) => w.text + { known: '', variable: '=', runtime: '?' }[w.state]
+    return [...steps.map((s) => [...s.via.map((v) => `${v} >`), ...s.words.map(show), ...(s.stopped ? ['(stopped)'] : [])].join(' ')), ...files.map((f) => `${f.how} ${show(f.file)}`)]
+  }
+
+  test.each([
+    ['git status', ['git status']],
+    ["sudo bash -c 'cd app && git push -f'", ['sudo > bash -c cd app && git push -f', 'sudo > bash -c > cd app', 'sudo > bash -c > git push -f']],
+    ['git push $FLAGS', ['git push $FLAGS?']],
+    ['X=push; git $X -f', ['git push= -f']],
+    ['command -v git', ['command -v git (stopped)']],
+    ['cat < in > "$OUT"', ['cat', 'reads in', 'writes $OUT?']],
+    ['if', []],
+  ])('%s', async (text, want) => {
+    expect(await read(text)).toEqual(want)
+  })
+})
+
+describe('arguments and exceptions', () => {
+  const decide = async (r: Parameters<typeof blank>[0], kind: Check['kind'], text: string) => {
+    const { toml, problems } = toToml([blank(r)])
+    expect(problems).toEqual([])
+    const { outcome: o } = await check(hookFrom(toml), { kind, text })
+    return [o.decision, ...('reasons' in o ? o.reasons.map((x) => x.message) : [])]
+  }
+  const push = { cmd: 'git', sub: 'push', conds: { arg: 'main, master' }, action: 'deny', msg: 'not to {arg}' } as const
+  const env = { on: 'path', glob: '/**/.env.*', conds: { except: '/**/*.{example,sample}, /**/.env.ci' }, action: 'deny', msg: 'not {path}' } as const
+
+  test('an argument matches as a whole word, and names itself in the message', async () => {
+    expect(await decide(push, 'command', 'git push origin main')).toEqual(['deny', 'not to main'])
+    expect(await decide(push, 'command', 'git push origin main-2')).toEqual(['allow'])
+    expect((await decide(push, 'command', 'git push origin $B'))[0]).toBe('ask')
+  })
+
+  test('except keeps {a,b} whole and splits at other commas', async () => {
+    expect(await decide(env, 'write', '.env.local')).toEqual(['deny', 'not /home/you/project/.env.local'])
+    for (const f of ['.env.example', '.env.sample', '.env.ci']) expect(await decide(env, 'write', f)).toEqual(['allow'])
+  })
+
+  test('a condition of another kind of rule is not used', () => {
+    expect(parseConfig(toToml([blank({ ...env, on: 'command', cmd: 'rm' })]).toml).deny?.[0]).toEqual({ command: ['rm'], message: 'not {path}' })
+  })
+})
+
 // In CI bun must be there; on a dev machine without it the bundle tests skip.
 describe.skipIf(!hasBun && !process.env.CI)('the browser bundle', () => {
   // Only what a page has: no process, Buffer or require, so a Node leftover throws.
@@ -57,7 +105,7 @@ globalThis.playground = { loadParser, run: async (toml, c) => JSON.stringify(awa
   })
 
   test('asks while the parser is not loaded', () => {
-    expect(JSON.parse(beforeLoad)).toMatchObject({ decision: 'ask' })
+    expect(JSON.parse(beforeLoad)).toMatchObject({ outcome: { decision: 'ask' } })
     expect(beforeLoad).toContain('parser-unavailable')
   })
 
@@ -79,7 +127,8 @@ globalThis.playground = { loadParser, run: async (toml, c) => JSON.stringify(awa
     ['command', 'curl x | tee log | sudo bash', 'ask'],
     ['write', '.env.local', 'deny'],
     ['read', '.env.local', 'allow'],
+    ['write', '.env.example', 'allow'],
   ] as const)('%s %s: %s', async (kind, text, decision) => {
-    expect(JSON.parse(await run(toml, { kind, text }))).toMatchObject({ decision })
+    expect(JSON.parse(await run(toml, { kind, text }))).toMatchObject({ outcome: { decision } })
   })
 })
